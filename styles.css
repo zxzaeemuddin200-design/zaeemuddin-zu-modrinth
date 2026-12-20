@@ -46,6 +46,28 @@ body::before {
     linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px) 0 0 / 44px 44px;
   mask-image: linear-gradient(#000 55%, transparent);
 }
+/* Background artwork (dark overlay keeps text readable).
+   Desktop picture is mirrored so the character stands on the empty right side. */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  transform: scaleX(-1);
+  background:
+    linear-gradient(90deg, rgba(7, 10, 8, 0.25), rgba(7, 10, 8, 0.8) 75%),
+    linear-gradient(180deg, rgba(7, 10, 8, 0.45), rgba(7, 10, 8, 0.75) 70%, rgba(7, 10, 8, 0.92)),
+    url('assets/bg-desktop.webp') center / cover no-repeat;
+}
+@media (max-width: 700px) {
+  body::after {
+    transform: none;
+    background:
+      linear-gradient(180deg, rgba(7, 10, 8, 0.5), rgba(7, 10, 8, 0.8) 65%, rgba(7, 10, 8, 0.94)),
+      url('assets/bg-mobile.webp') center top / cover no-repeat;
+  }
+}
 main { flex: 1; width: 100%; outline: none; }
 img, svg { max-width: 100%; }
 [hidden] { display: none !important; }
