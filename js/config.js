@@ -23,9 +23,9 @@ export const CONFIG = {
 
   // --- Feedback backend (Supabase) -------------------------------------
   // Example: https://abcdefghijkl.supabase.co
-  SUPABASE_URL: '',
-  // Project Settings -> API -> "anon" / publishable key (safe to expose).
-  SUPABASE_ANON_KEY: '',
+  SUPABASE_URL: 'https://tkmoxrhvnbluevuduffy.supabase.co',
+  // Public publishable key (safe to expose; database access is protected by RLS).
+  SUPABASE_ANON_KEY: 'sb_publishable_H49xJHKl00CJ0Eh-GuiVKw_jz4taS6i',
   // Leave empty to use `${SUPABASE_URL}/functions/v1/submit-feedback`.
   FEEDBACK_ENDPOINT: '',
 

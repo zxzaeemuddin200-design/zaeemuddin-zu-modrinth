@@ -1,138 +1,36 @@
-// Supabase Edge Function: submit-feedback
-// Public endpoint that validates a feedback submission and stores it.
-//
-// Deploy with JWT verification off (visitors are anonymous; this function
-// does its own validation, spam checks and rate limiting):
-//   supabase functions deploy submit-feedback --no-verify-jwt
-//
-// Secrets (supabase secrets set NAME=value):
-//   ALLOWED_ORIGINS   comma-separated site origins, e.g. https://zu-projects.pages.dev
-//   IP_HASH_SALT      any long random string (IP addresses are stored only as salted hashes)
-//   TURNSTILE_SECRET  optional, enables Cloudflare Turnstile verification
-// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
-
-import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { validateFeedback } from './validate.js';
-
-const MIN_FILL_MS = 2500; // humans cannot fill the form faster than this
-const MAX_BODY_BYTES = 20_000;
-const BURST_LIMIT = 3; // submissions per IP per 10 minutes
-const BURST_WINDOW_MS = 10 * 60 * 1000;
-const DAILY_LIMIT = 15; // submissions per IP per 24 hours
-
-const allowedOrigins = (Deno.env.get('ALLOWED_ORIGINS') ?? '')
-  .split(',')
-  .map((origin) => origin.trim().replace(/\/+$/, ''))
-  .filter(Boolean);
-
-function corsHeaders(origin: string | null): Record<string, string> {
-  const allowed = origin && (allowedOrigins.includes('*') || allowedOrigins.includes(origin));
-  return {
-    'Access-Control-Allow-Origin': allowed ? origin! : allowedOrigins[0] ?? 'null',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'content-type',
-    'Access-Control-Max-Age': '86400',
-    Vary: 'Origin',
-  };
+const allowedOrigins = new Set(["https://zxzaeemuddin200-design.github.io", "http://localhost:8000", "http://127.0.0.1:8000"]);
+const corsHeaders = (origin: string | null) => ({
+  "Access-Control-Allow-Origin": origin && allowedOrigins.has(origin) ? origin : "https://zxzaeemuddin200-design.github.io",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin",
+});
+const json = (body: unknown, status: number, headers: Record<string, string>) => new Response(JSON.stringify(body), { status, headers: { ...headers, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+const categories = new Set(["bug", "feature", "feedback", "compatibility", "other"]);
+const loaders = new Set(["", "fabric", "forge", "neoforge", "quilt", "other"]);
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function validate(input: Record<string, unknown>) {
+ const errors: Record<string,string> = {}; const value=(k:string)=>typeof input[k]==="string"?(input[k] as string).trim():"";
+ const name=value("name"), title=value("title"), description=value("description"), email=value("contact_email"), project=value("project_slug"), category=value("category"), loader=value("loader");
+ if(name.length>80) errors.name="Name is too long."; if(!/^[a-z0-9_-]{1,80}$/i.test(project)) errors.project_slug="Choose a valid project.";
+ if(!categories.has(category)) errors.category="Choose a valid category."; if(title.length<3||title.length>120) errors.title="Title must be 3–120 characters.";
+ if(description.length<10||description.length>5000) errors.description="Details must be 10–5000 characters.";
+ if(value("minecraft_version").length>32) errors.minecraft_version="Minecraft version is too long."; if(!loaders.has(loader)) errors.loader="Choose a valid mod loader.";
+ if(value("project_version").length>64) errors.project_version="Project version is too long."; if(email.length>254||(email&&!emailPattern.test(email))) errors.contact_email="Enter a valid email address or leave it empty.";
+ return {errors,data:{name,project_slug:project,project_title:value("project_title").slice(0,120),category,title,description,minecraft_version:value("minecraft_version"),loader,project_version:value("project_version"),contact_email:email}};
 }
-
-function json(status: number, body: unknown, origin: string | null) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(origin) },
-  });
-}
-
-async function sha256(value: string) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-async function verifyTurnstile(token: unknown, ip: string) {
-  const secret = Deno.env.get('TURNSTILE_SECRET');
-  if (!secret) return true; // Turnstile not enabled
-  if (typeof token !== 'string' || !token) return false;
-  const form = new FormData();
-  form.set('secret', secret);
-  form.set('response', token);
-  if (ip) form.set('remoteip', ip);
-  try {
-    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
-    const result = await response.json();
-    return result.success === true;
-  } catch {
-    return false;
-  }
-}
-
-Deno.serve(async (request) => {
-  const origin = request.headers.get('origin');
-
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
-  if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' }, origin);
-
-  // Reject submissions from other websites when an allow-list is configured.
-  if (allowedOrigins.length && !allowedOrigins.includes('*') && (!origin || !allowedOrigins.includes(origin))) {
-    return json(403, { error: 'Origin not allowed.' }, origin);
-  }
-
-  const raw = await request.text();
-  if (raw.length > MAX_BODY_BYTES) return json(413, { error: 'Submission is too large.' }, origin);
-
-  let body: Record<string, unknown>;
-  try {
-    body = JSON.parse(raw);
-  } catch {
-    return json(400, { error: 'Invalid request body.' }, origin);
-  }
-
-  // Honeypot: real visitors never fill this. Pretend success so bots learn nothing.
-  if (typeof body.website === 'string' && body.website.trim() !== '') return json(201, { ok: true }, origin);
-
-  const elapsed = Number(body.elapsed_ms);
-  if (!Number.isFinite(elapsed) || elapsed < MIN_FILL_MS) {
-    return json(429, { error: 'That was a bit fast. Please wait a moment and send again.' }, origin);
-  }
-
-  const validation = validateFeedback(body) as
-    | { ok: true; value: Record<string, unknown> }
-    | { ok: false; errors: Record<string, string> };
-  if (!validation.ok) return json(400, { error: 'Please fix the highlighted fields.', errors: validation.errors }, origin);
-
-  const ip = (request.headers.get('cf-connecting-ip') ?? request.headers.get('x-forwarded-for') ?? '').split(',')[0].trim();
-  if (!(await verifyTurnstile(body.turnstile_token, ip))) {
-    return json(400, { error: 'Spam check failed. Please reload the page and try again.' }, origin);
-  }
-
-  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
-  // Rate limiting by salted IP hash.
-  const ipHash = await sha256(`${Deno.env.get('IP_HASH_SALT') ?? ''}:${ip || 'unknown'}`);
-  const burstSince = new Date(Date.now() - BURST_WINDOW_MS).toISOString();
-  const daySince = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const [burst, daily] = await Promise.all([
-    supabase.from('feedback').select('id', { count: 'exact', head: true }).eq('ip_hash', ipHash).gte('created_at', burstSince),
-    supabase.from('feedback').select('id', { count: 'exact', head: true }).eq('ip_hash', ipHash).gte('created_at', daySince),
-  ]);
-  if (burst.error || daily.error) {
-    console.error('rate-limit lookup failed', burst.error ?? daily.error);
-    return json(500, { error: 'Could not save your feedback right now. Please try again later.' }, origin);
-  }
-  if ((burst.count ?? 0) >= BURST_LIMIT || (daily.count ?? 0) >= DAILY_LIMIT) {
-    return json(429, { error: 'Too many submissions from your network. Please try again later.' }, origin);
-  }
-
-  const { error } = await supabase.from('feedback').insert({
-    ...validation.value,
-    ip_hash: ipHash,
-    user_agent: (request.headers.get('user-agent') ?? '').slice(0, 300) || null,
-  });
-  if (error) {
-    console.error('insert failed', error);
-    return json(500, { error: 'Could not save your feedback right now. Please try again later.' }, origin);
-  }
-
-  return json(201, { ok: true }, origin);
+async function sha256(v:string){const d=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v));return [...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,"0")).join("");}
+Deno.serve(async(req:Request)=>{
+ const origin=req.headers.get("origin"),cors=corsHeaders(origin); if(req.method==="OPTIONS") return new Response("ok",{headers:cors}); if(req.method!=="POST") return json({error:"Method not allowed."},405,cors); if(origin&&!allowedOrigins.has(origin)) return json({error:"Origin not allowed."},403,cors);
+ try{
+  const key=req.headers.get("apikey")||"",keys=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}"),accepted=Object.values(keys).filter((v):v is string=>typeof v==="string"),legacy=Deno.env.get("SUPABASE_ANON_KEY")||"";
+  if(![...accepted,legacy].filter(Boolean).includes(key)) return json({error:"Invalid API key."},401,cors);
+  const raw=await req.text(); if(raw.length>20000) return json({error:"Request is too large."},413,cors); const input=JSON.parse(raw); if(!input||typeof input!=="object"||Array.isArray(input)) return json({error:"Invalid request."},400,cors);
+  if(typeof input.website==="string"&&input.website.trim()) return json({ok:true},200,cors); if(!Number.isFinite(input.elapsed_ms)||input.elapsed_ms<2500) return json({error:"Please wait a moment and try again."},400,cors);
+  const {errors,data}=validate(input); if(Object.keys(errors).length) return json({error:"Please correct the highlighted fields.",errors},400,cors);
+  const ts=Deno.env.get("TURNSTILE_SECRET"); if(ts){const token=typeof input.turnstile_token==="string"?input.turnstile_token:""; if(!token) return json({error:"Complete the spam check first."},400,cors); const form=new URLSearchParams({secret:ts,response:token}); const ip=req.headers.get("cf-connecting-ip"); if(ip) form.set("remoteip",ip); const cap=await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify",{method:"POST",body:form}); if(!(await cap.json()).success) return json({error:"Spam check failed. Please try again."},400,cors);}
+  const ip=req.headers.get("cf-connecting-ip")||req.headers.get("x-real-ip")||req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()||"unknown"; const salt=Deno.env.get("RATE_LIMIT_SALT")||Deno.env.get("SUPABASE_URL")||"zu-feedback"; const hash=await sha256(salt+":"+ip);
+  const url=Deno.env.get("SUPABASE_URL")||"",secretKeys=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}"),secret=secretKeys.default||Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||""; if(!url||!secret) throw new Error("Server database credentials are not configured.");
+  const headers={apikey:secret,"Content-Type":"application/json"}; const rate=await fetch(url+"/rest/v1/rpc/consume_feedback_rate_limit",{method:"POST",headers,body:JSON.stringify({p_ip_hash:hash})}); if(!rate.ok) throw new Error("Rate-limit check failed."); if(await rate.json()!==true) return json({error:"Too many submissions. Please wait 10 minutes before trying again."},429,cors);
+  const insert=await fetch(url+"/rest/v1/feedback",{method:"POST",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify(data)}); if(!insert.ok){console.error("Feedback insert failed:",insert.status,(await insert.text()).slice(0,300));throw new Error("Could not save feedback.");} return json({ok:true},201,cors);
+ }catch(e){console.error("submit-feedback error:",e);return json({error:"Something went wrong while saving your feedback. Please try again later."},500,cors);}
 });

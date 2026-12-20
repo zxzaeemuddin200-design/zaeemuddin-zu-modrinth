@@ -203,7 +203,7 @@ export function renderFeedback(root, route = { query: new URLSearchParams() }) {
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', apikey: CONFIG.SUPABASE_ANON_KEY },
         body: JSON.stringify({ ...values, website: honeypot.value, elapsed_ms: Date.now() - startedAt, turnstile_token: turnstileToken }),
       });
       let payload = {};
