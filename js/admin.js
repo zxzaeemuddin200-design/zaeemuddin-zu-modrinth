@@ -247,7 +247,7 @@ function renderDashboard(initialRows) {
           h('td', {}, h('button', { class: 'row-title', type: 'button', onclick: () => openDetail(row.id), text: row.title }), h('span', { class: 'row-sub', text: row.name || 'Anonymous' })),
           h('td', { text: row.project_title || row.project_slug }),
           h('td', {}, h('span', { class: `pill pill--${row.category}`, text: CATEGORY_LABELS[row.category] || row.category })),
-          h('td', {}, h('span', { class: `pill pill--${row.status}`, text: STATUS_LABELS[row.status] || row.status })),
+          h('td', {}, h('span', { class: `pill pill--${row.status}`, text: STATUS_LABELS[row.status] || row.status }), row.is_hidden ? h('span', { class: 'row-sub', text: 'Hidden from public' }) : null),
         ),
       );
     }
@@ -271,6 +271,23 @@ function renderDashboard(initialRows) {
       h('button', { type: 'button', 'aria-pressed': String(row.status === status), text: STATUS_LABELS[status], onclick: () => changeStatus(status) }),
     );
     const deleteButton = h('button', { class: 'btn btn--danger btn--small', type: 'button' }, 'Delete');
+    const hideButton = h('button', { class: 'btn btn--ghost btn--small', type: 'button' }, row.is_hidden ? 'Show on public page' : 'Hide from public page');
+    const visibility = h('p', { class: 'muted small', text: row.is_hidden ? 'Hidden: visitors cannot see this report.' : 'Public: shown on the Reports page (without name or email).' });
+    hideButton.addEventListener('click', async () => {
+      error.textContent = '';
+      hideButton.disabled = true;
+      try {
+        const updated = await api(`/rest/v1/feedback?id=eq.${encodeURIComponent(row.id)}`, { method: 'PATCH', body: { is_hidden: !row.is_hidden }, headers: { Prefer: 'return=representation' } });
+        if (!updated?.length) throw new Error('Update was not applied (not authorized?).');
+        Object.assign(row, updated[0]);
+        hideButton.textContent = row.is_hidden ? 'Show on public page' : 'Hide from public page';
+        visibility.textContent = row.is_hidden ? 'Hidden: visitors cannot see this report.' : 'Public: shown on the Reports page (without name or email).';
+        renderAll();
+      } catch (failure) {
+        error.textContent = /is_hidden/.test(failure.message) ? 'Run supabase/public_reports.sql in Supabase first.' : failure.message;
+      }
+      hideButton.disabled = false;
+    });
 
     async function changeStatus(status) {
       if (status === row.status) return;
@@ -326,7 +343,8 @@ function renderDashboard(initialRows) {
           ...meta('Project version', row.project_version),
           ...meta('Last updated', formatDateTime(row.updated_at)),
           ...meta('Submission ID', row.id)),
-        h('div', { class: 'detail__actions' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Set status' }, statusButtons), h('span', { class: 'spacer' }), deleteButton),
+        h('div', { class: 'detail__actions' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Set status' }, statusButtons), h('span', { class: 'spacer' }), hideButton, deleteButton),
+        visibility,
         error,
       ),
     );

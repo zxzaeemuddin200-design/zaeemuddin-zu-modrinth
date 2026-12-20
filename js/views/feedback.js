@@ -91,7 +91,7 @@ export function renderFeedback(root, route = { query: new URLSearchParams() }) {
       field({ id: 'category', label: 'Category', required: true, control: category }),
     ),
     field({ id: 'title', label: 'Title', required: true, control: title }),
-    field({ id: 'description', label: 'Details', required: true, control: description, hint: undefined }),
+    field({ id: 'description', label: 'Details', required: true, control: description, hint: 'Shown publicly. Please do not include passwords or private information.' }),
     h('div', { class: 'form-grid form-grid--3' },
       field({ id: 'minecraft_version', label: 'Minecraft version', control: minecraftVersion }),
       field({ id: 'loader', label: 'Mod loader', control: loader }),
@@ -108,7 +108,7 @@ export function renderFeedback(root, route = { query: new URLSearchParams() }) {
     h('nav', { class: 'breadcrumb', 'aria-label': 'Breadcrumb' }, h('a', { href: routeHref('/') }, icon('back'), 'Home')),
     h('header', { class: 'page-head' },
       h('h1', { tabindex: '-1', text: 'Feedback & bug reports' }),
-      h('p', { class: 'lead', text: 'Found a bug, missing a feature or have an idea? Tell me about it. Reports are stored privately and reviewed by the creator.' }),
+      h('p', { class: 'lead', text: 'Found a bug, missing a feature or have an idea? Tell me about it. Your report (title and details) is shown on the public Reports page. Your name and email are never shown.' }),
     ),
     panel,
   );
@@ -170,9 +170,10 @@ export function renderFeedback(root, route = { query: new URLSearchParams() }) {
   function showSuccess() {
     clear(panel);
     panel.append(
-      h('div', { class: 'state state--success' }, icon('check', 'icon icon--lg'), h('h2', { tabindex: '-1', text: 'Thank you! Your feedback was sent.' }), h('p', { text: 'It has been saved and will be reviewed soon.' }),
+      h('div', { class: 'state state--success' }, icon('check', 'icon icon--lg'), h('h2', { tabindex: '-1', text: 'Thank you! Your feedback was sent.' }), h('p', { text: 'It has been saved and will be reviewed soon. Your name and email stay private.' }),
         h('div', { class: 'btn-row btn-row--center' },
           h('button', { class: 'btn btn--primary', type: 'button', onclick: () => location.reload() }, 'Send another'),
+          h('a', { class: 'btn btn--ghost', href: routeHref('/reports') }, 'See all reports'),
           h('a', { class: 'btn btn--ghost', href: routeHref('/') }, 'Back to projects'))),
     );
     panel.querySelector('h2').focus();

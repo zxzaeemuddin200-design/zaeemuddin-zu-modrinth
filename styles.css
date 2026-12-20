@@ -340,3 +340,29 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 @media (forced-colors: active) {
   html, body, *, *::before, *::after { forced-color-adjust: none; }
 }
+
+/* Public reports page */
+.report-tools { display: grid; grid-template-columns: 1fr 200px 180px; gap: 12px; margin: 4px 0 10px; }
+@media (max-width: 700px) { .report-tools { grid-template-columns: 1fr; } }
+.report-list { list-style: none; padding: 0; margin: 14px 0 40px; display: grid; gap: 16px; }
+.report { display: flex; flex-direction: column; gap: 10px; padding: 20px; border: 1px solid rgba(60, 90, 72, 0.55); border-radius: var(--radius); background: rgba(10, 16, 12, 0.42); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); min-width: 0; }
+.report__top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.report__meta { margin-left: auto; color: var(--muted); font-size: 0.85rem; }
+.report__title { font-size: 1.2rem; margin: 0; overflow-wrap: anywhere; }
+.report__project { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.report__body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.report__body.is-clamped { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.report__votes { display: flex; gap: 10px; margin-top: 4px; }
+.report__error:empty { display: none; }
+.report--skeleton { gap: 12px; }
+.sk--line { height: 14px; width: 90%; }
+.link-button { align-self: flex-start; background: none; border: 0; padding: 4px 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; min-height: 32px; }
+.vote { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px; border-radius: 999px; background: rgba(10, 16, 12, 0.5); color: var(--muted); border: 1px solid var(--line-strong); font: inherit; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+.vote:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
+.vote[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+.vote--down[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); }
+.vote:disabled { opacity: 0.6; cursor: progress; }
+.vote .icon { width: 18px; height: 18px; }
+.tag--status.tag--pending { color: var(--warn); border-color: rgba(242, 193, 78, 0.5); }
+.tag--status.tag--reviewing { color: #8fd0ff; border-color: rgba(143, 208, 255, 0.5); }
+.tag--status.tag--resolved { color: var(--accent); border-color: rgba(27, 217, 106, 0.5); }

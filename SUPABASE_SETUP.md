@@ -36,3 +36,18 @@ The function currently works without CAPTCHA and uses a honeypot plus rate limit
 ## Security note
 
 The private rate-limit table is in a non-exposed schema and has privileges revoked from `anon` and `authenticated`; only `service_role` can access it. Supabase's generic table advisor may still flag RLS as disabled on this private table. The remediation SQL it suggests is `ALTER TABLE private.feedback_rate_limits ENABLE ROW LEVEL SECURITY;`. Review before applying; no public policies should be added.
+
+
+## Public Reports page (likes and dislikes)
+
+The site has a **Reports** page (`#/reports`) where everyone can read the feedback people sent and vote with a like or a dislike.
+
+**Privacy.** The public can only call two database functions: `get_public_feedback()` and `vote_feedback()`. The list returns title, details, project, category, status, date and vote counts. It never returns the email address or the name. The `feedback` table itself is still readable by admins only.
+
+**Turn it on (once):** open Supabase, go to **SQL Editor → New query**, paste the whole of `supabase/public_reports.sql`, and click **Run**. It is safe to run twice.
+
+**Votes.** One vote per visitor per report. A visitor is told apart by a hash of their IP address (the address itself is not stored). Clicking the same button again removes the vote; clicking the other button switches it. People who share one internet connection share one vote.
+
+**Moderation.** Open a report in `admin.html` and use **Hide from public page** to remove spam or rude text from the Reports page. The report stays in your dashboard. **Show on public page** brings it back. Deleting a report also deletes its votes.
+
+**Limits.** The page shows the newest 200 reports. Votes are anonymous and not login-protected, so a determined person with many IP addresses could still push the counts; treat them as a rough signal.

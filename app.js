@@ -5,6 +5,7 @@ import { clear } from './js/dom.js';
 import { renderHome } from './js/views/home.js';
 import { renderProject } from './js/views/project.js';
 import { renderFeedback } from './js/views/feedback.js';
+import { renderReports } from './js/views/reports.js';
 import { renderNotFound } from './js/views/notfound.js';
 
 const appRoot = document.getElementById('app');
@@ -41,7 +42,7 @@ function handleRoute() {
   if (cleanup) cleanup();
   clear(appRoot);
 
-  const views = { home: renderHome, project: renderProject, feedback: renderFeedback, notfound: renderNotFound };
+  const views = { home: renderHome, project: renderProject, feedback: renderFeedback, reports: renderReports, notfound: renderNotFound };
   cleanup = views[route.name](appRoot, route);
   updateNavigation(route);
   if (!scrollToAnchor(route.anchor)) window.scrollTo(0, 0);

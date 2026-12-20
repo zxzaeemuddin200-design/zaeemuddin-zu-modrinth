@@ -14,6 +14,7 @@ export const routeHref = (path) => `#${path}`;
  *   #/projects, #/about     home, scrolled to that section
  *   #/project/<slug>        project details
  *   #/feedback[?project=x]  feedback form
+ *   #/reports               public list of reports with like / dislike
  * Hashes that do not start with "#/" (for example "#app" from an in-page
  * anchor) are ignored so they never change the current view.
  */
@@ -30,6 +31,7 @@ export function parseRoute() {
   if (parts.length === 1 && (parts[0] === 'projects' || parts[0] === 'about')) return { name: 'home', anchor: parts[0], query };
   if (parts[0] === 'project' && parts.length === 2) return { name: 'project', slug: safeDecode(parts[1]), query };
   if (parts[0] === 'feedback' && parts.length === 1) return { name: 'feedback', query };
+  if (parts[0] === 'reports' && parts.length === 1) return { name: 'reports', query };
   return { name: 'notfound', query };
 }
 
