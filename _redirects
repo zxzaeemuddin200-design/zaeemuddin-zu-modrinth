@@ -1,0 +1,3 @@
+# Netlify / Cloudflare Pages only: pretty URL for the admin page.
+# (GitHub Pages ignores this file; there the admin page is /admin.html)
+/admin   /admin.html   200
